@@ -1,9 +1,15 @@
 # Sistema POS — versión HTML/CSS/JS
 
-**Versión 2.7** (octubre de 2026). La versión aparece en la pantalla de inicio de sesión y en *Respaldo*.
+**Versión 2.7.1** (diciembre de 2026). La versión aparece en la pantalla de inicio de sesión y en *Respaldo*.
 
 Versión del punto de venta hecha solo con HTML, CSS y JavaScript. No hay que
 compilar ni instalar nada, y no necesita Node, servidor ni internet.
+
+## Novedades de la versión 2.7.1
+
+- **Ventanas sincronizadas**: si el POS está abierto en varias ventanas o pestañas, Ventas, Productos e Inventario se actualizan solos cuando otra registra una venta o un ajuste. Si se corrigen unidades a partir de un número desactualizado, el sistema no lo guarda y muestra el número real.
+- **Inventario > Revisar stock**: compara las unidades de cada producto con su historial de movimientos, muestra los productos que no cuadran, las ventas sin su salida y los posibles productos repetidos. **Descargar respaldo y recalcular** corrige solo lo que no cuadra y deja el detalle en Auditoría.
+- **Aviso de stock bajo organizado**: una línea con agotados y bajo mínimo, y una lista desplegable ordenada y filtrable.
 
 ## Novedades de la versión 2.7
 

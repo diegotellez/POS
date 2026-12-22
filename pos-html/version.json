@@ -1,7 +1,7 @@
 {
-  "version": "2.7",
-  "fecha": "2026-10-20",
-  "notas": "Nuevo menú Soporte para reportar errores y pedir mejoras, errores avisados al proveedor, productos sin ventas se pueden eliminar, unidades editables en Productos y ayudas en pantalla.",
+  "version": "2.7.1",
+  "fecha": "2026-12-22",
+  "notas": "Las ventanas abiertas del POS se actualizan solas después de una venta, nueva revisión y recálculo del stock en Inventario y aviso de stock bajo más ordenado.",
   "soporte": {
     "nombre": "Soporte POS",
     "whatsapp": "",
