@@ -104,7 +104,7 @@
           '<td class="num">' + (p.costo ? U.dinero(p.costo) : '<span class="tenue">—</span>') + '</td>' +
           '<td class="num">' + U.dinero(p.precio_venta) + '</td>' +
           '<td class="num">' + celdaGanancia(p) + '</td>' +
-          '<td class="num"><input class="stock-editable' + (POS.Productos.stockBajo(p) ? ' alerta' : '') + '" type="number" min="0" step="1" data-stock="' + p.id + '" value="' + p.stock + '"' +
+          '<td class="num"><input class="stock-editable' + (POS.Productos.stockBajo(p) ? ' alerta' : '') + '" type="number" min="0" step="1" data-stock="' + p.id + '" data-base="' + p.stock + '" value="' + p.stock + '"' +
           ' aria-label="Unidades disponibles de ' + U.esc(p.nombre) + '"></td>' +
           '<td class="num">' + p.stock_minimo + '</td>' +
           '<td class="acciones">' +
@@ -128,20 +128,27 @@
       var p = POS.Productos.obtener(input.getAttribute('data-stock'));
       if (!p) return;
       var valor = input.value.trim();
-      if (valor === '' || Number(valor) === p.stock) { input.value = p.stock; return; }
+      var base = Number(input.getAttribute('data-base'));
+      function mostrarActual() {
+        input.value = p.stock;
+        input.setAttribute('data-base', p.stock);
+        input.classList.toggle('alerta', POS.Productos.stockBajo(p));
+      }
+      if (valor === '' || Number(valor) === base) { mostrarActual(); return; }
       if (!/^\d+$/.test(valor)) {
         U.aviso('Las unidades deben ser un número entero, 0 o más.', 'error');
-        input.value = p.stock;
+        mostrarActual();
         return;
       }
       try {
-        var r = POS.Inventario.ajustarManual({ productoId: p.id, nuevoStock: Number(valor), motivo: 'Ajuste desde Productos' });
-        input.value = r.stock;
-        input.classList.toggle('alerta', POS.Productos.stockBajo(r));
-        U.aviso(r.nombre + ': ' + p.stock + ' → ' + r.stock + ' unidades', 'ok');
+        var r = POS.Inventario.ajustarManual({ productoId: p.id, nuevoStock: Number(valor), stockEsperado: base, motivo: 'Ajuste desde Productos' });
+        p = r;
+        mostrarActual();
+        U.aviso(r.nombre + ': ' + base + ' → ' + r.stock + ' unidades', 'ok');
       } catch (err) {
-        input.value = p.stock;
-        U.error(err);
+        // Por ejemplo, se vendió en otra ventana mientras se escribía: se muestra el número real.
+        mostrarActual();
+        U.aviso(err.message, 'error', 9000);
       }
     }
     U.$('#filas', cont).addEventListener('keydown', function (e) {
@@ -152,7 +159,7 @@
         var todos = U.$$('[data-stock]', cont), sig = todos[todos.indexOf(e.target) + 1];
         if (sig) { sig.focus(); sig.select(); } else e.target.blur();
       }
-      else if (e.key === 'Escape') { e.target.value = POS.Productos.obtener(e.target.getAttribute('data-stock')).stock; e.target.blur(); }
+      else if (e.key === 'Escape') { e.target.value = e.target.getAttribute('data-base'); e.target.blur(); }
     });
     // Que la rueda del ratón no cambie las unidades sin querer.
     U.$('#filas', cont).addEventListener('wheel', function (e) {
@@ -199,6 +206,22 @@
           U.error(err);
         }
       }
+    });
+
+    // Otra ventana vendió o ajustó unidades: se actualiza la tabla. Si se está escribiendo
+    // en una casilla, esa no se toca (al guardar se compara con el número real).
+    App.alCambiarDatos(function () {
+      var activo = document.activeElement;
+      var editando = activo && activo.hasAttribute && activo.hasAttribute('data-stock') && U.$('#filas', cont).contains(activo);
+      if (!editando) { pintar(); return; }
+      U.$$('[data-stock]', cont).forEach(function (el) {
+        if (el === activo) return;
+        var p = POS.Productos.obtener(el.getAttribute('data-stock'));
+        if (!p) return;
+        el.value = p.stock;
+        el.setAttribute('data-base', p.stock);
+        el.classList.toggle('alerta', POS.Productos.stockBajo(p));
+      });
     });
 
     pintar();
@@ -259,9 +282,17 @@
             var datos = U.leerForm(raiz);
             var cambiaStock = edicion && String(datos.stock).trim() !== '' && Number(datos.stock) !== p.stock;
             if (cambiaStock && !/^\d+$/.test(String(datos.stock).trim())) throw new Error('Las unidades disponibles deben ser un número entero, 0 o más.');
+            // Antes de guardar nada: si mientras el formulario estaba abierto se vendió (por ejemplo
+            // en otra ventana), no se pisan esas ventas.
+            var real = cambiaStock ? POS.Productos.obtener(p.id) : null;
+            if (real && real.stock !== p.stock) {
+              U.$('[name=stock]', raiz).value = real.stock;
+              p.stock = real.stock;
+              throw new Error('Mientras tanto las unidades cambiaron a ' + real.stock + ' (ventas u otro ajuste). Revise el número y vuelva a guardar.');
+            }
             var guardado = edicion ? POS.Productos.actualizar(p.id, datos) : POS.Productos.crear(datos);
             if (cambiaStock) {
-              POS.Inventario.ajustarManual({ productoId: p.id, nuevoStock: Number(datos.stock), motivo: String(datos.motivoStock || '').trim() || 'Ajuste desde Productos' });
+              POS.Inventario.ajustarManual({ productoId: p.id, nuevoStock: Number(datos.stock), stockEsperado: p.stock, motivo: String(datos.motivoStock || '').trim() || 'Ajuste desde Productos' });
             }
             cerrar();
             U.aviso('Producto guardado', 'ok');

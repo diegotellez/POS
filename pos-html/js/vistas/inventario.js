@@ -84,15 +84,21 @@
         fa.productoId.addEventListener('change', function () {
           var p = fa.productoId.value ? POS.Productos.obtener(fa.productoId.value) : null;
           if (p) fa.nuevoStock.value = p.stock;
+          fa.setAttribute('data-base', p ? p.stock : '');
         });
         fa.addEventListener('submit', function (e) {
           e.preventDefault();
           try {
-            var p = POS.Inventario.ajustarManual(U.leerForm(fa));
+            var datos = U.leerForm(fa);
+            datos.stockEsperado = fa.getAttribute('data-base');
+            var p = POS.Inventario.ajustarManual(datos);
             U.aviso('Stock de ' + p.nombre + ' ajustado a ' + p.stock, 'ok');
             render(cont);
           } catch (err) {
-            U.error(err);
+            // Si cambió mientras tanto, queda como referencia el número real para el siguiente intento.
+            var actual = fa.productoId.value ? POS.Productos.obtener(fa.productoId.value) : null;
+            if (actual) fa.setAttribute('data-base', actual.stock);
+            U.aviso(err.message, 'error', 9000);
           }
         });
       } else {
@@ -120,6 +126,17 @@
         pintar();
       });
     });
+    // Otra ventana vendió o ajustó unidades: se actualiza el historial o el stock que
+    // muestran las listas de productos, sin borrar lo que se está escribiendo.
+    App.alCambiarDatos(function () {
+      if (pestana === 'movimientos') { pintar(); return; }
+      U.$$('select[name=productoId]', panel).forEach(function (sel) {
+        var elegido = sel.value;
+        sel.innerHTML = opcionesProductos();
+        sel.value = elegido;
+      });
+    });
+
     pintar();
   }
 

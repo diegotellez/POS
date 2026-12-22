@@ -237,6 +237,8 @@ h += [viñetas([
     'El <b>precio de compra</b> también se actualiza solo al cargar una factura en Compras.',
     '<b>Disponibles</b>: las unidades se corrigen escribiendo directamente en la columna. <b>Enter</b> guarda y pasa al producto siguiente; '
     '<b>Esc</b> deshace. Cada cambio queda como ajuste de inventario (Inventario &gt; Movimientos y Auditoría).',
+    'Si el POS está abierto en varias ventanas, cada una se actualiza sola cuando otra vende o ajusta unidades. '
+    'Si se vendió mientras usted escribía una cantidad, el sistema no la guarda: muestra el número real para que lo revise.',
     '<b>Editar</b> (lápiz): cambia los datos, incluidas las unidades disponibles con un motivo opcional (por ejemplo, conteo físico).',
     '<b>Desactivar</b>: el producto deja de aparecer en ventas, pero se conserva. Con <i>Mostrar inactivos</i> se puede reactivar.',
     '<b>Eliminar</b> (papelera roja): borra el producto. Se puede borrar aunque tenga compras (la factura conserva el nombre). Si ya tiene ventas, no se borra sino que se desactiva, para conservar el historial de ventas. '

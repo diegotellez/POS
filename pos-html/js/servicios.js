@@ -613,6 +613,13 @@
         var p = DB.buscarPorId(db, 'productos', datos.productoId);
         if (!p) falla('Producto no encontrado');
         var anterior = p.stock;
+        // stockEsperado: lo que la pantalla mostraba. Si mientras tanto hubo ventas u otro
+        // ajuste (por ejemplo en otra ventana), no se pisa: el usuario debe revisar el número.
+        var esperado = datos.stockEsperado;
+        if (esperado !== undefined && esperado !== null && esperado !== '' && Number(esperado) !== anterior) {
+          falla('Mientras tanto las unidades de ' + p.nombre + ' cambiaron de ' + Number(esperado) + ' a ' + anterior +
+            ' (ventas u otro ajuste). Revise el número y vuelva a guardarlo.');
+        }
         var delta = nuevo - anterior;
         p.stock = nuevo;
         movimiento(db, p.id, 'AJUSTE_MANUAL', delta, motivo || 'Ajuste manual');

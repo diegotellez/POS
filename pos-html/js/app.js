@@ -13,7 +13,8 @@
     vistas: {},
     // Orden del menú lateral
     menu: ['ventas', 'historial', 'turno', 'productos', 'precios', 'categorias', 'compras', 'inventario', 'reportes', 'usuarios', 'auditoria', 'respaldo', 'soporte'],
-    limpiezas: []
+    limpiezas: [],
+    refrescos: []
   };
 
   App.registrar = function (nombre, vista) {
@@ -48,6 +49,12 @@
   // Permite a una vista registrar algo que se debe liberar al salir de ella.
   App.alSalir = function (fn) {
     App.limpiezas.push(fn);
+  };
+
+  // La vista actual se refresca con fn() cuando otra ventana o pestaña del POS cambia
+  // los datos (por ejemplo, una venta que descuenta unidades). Vale hasta salir de la vista.
+  App.alCambiarDatos = function (fn) {
+    App.refrescos.push(fn);
   };
 
   function rutaCompleta() {
@@ -146,6 +153,7 @@
     while (App.limpiezas.length) {
       try { App.limpiezas.pop()(); } catch (e) { /* ignorar */ }
     }
+    App.refrescos = [];
     // Enlace de cierre enviado por WhatsApp: se muestra sin iniciar sesión.
     var token = /^cierre-([A-Za-z0-9_-]+)/.exec(rutaCompleta());
     if (token && App.cierreCompartido) {
@@ -198,9 +206,17 @@
       if (lateral) lateral.classList.remove('abierto');
       App.ir(a.getAttribute('href').replace(/^#\//, ''));
     });
-    // Otra pestaña modificó los datos: descartar la caché.
+    // Otra pestaña modificó los datos: descartar la caché y refrescar la vista abierta.
+    var esperaRefresco = null;
     global.addEventListener('storage', function (e) {
-      if (e.key === DB.CLAVE || e.key === null) DB.invalidar();
+      if (e.key !== DB.CLAVE && e.key !== null) return;
+      DB.invalidar();
+      clearTimeout(esperaRefresco);
+      esperaRefresco = setTimeout(function () {
+        App.refrescos.slice().forEach(function (fn) {
+          try { fn(); } catch (err) { if (global.Soporte) Soporte.registrarError(err, 'Refresco desde otra ventana'); }
+        });
+      }, 150);
     });
     App.renderizar();
     // Aviso dejado antes de recargar la página (por ejemplo, al iniciar la fase productiva).

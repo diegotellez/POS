@@ -350,6 +350,16 @@
     document.addEventListener('keydown', onTecla);
     App.alSalir(function () { document.removeEventListener('keydown', onTecla); });
 
+    // Otra ventana vendió o ajustó unidades: se actualizan el stock de la lista y el del ticket.
+    App.alCambiarDatos(function () {
+      carrito.forEach(function (item) {
+        var p = POS.Productos.obtener(item.productoId);
+        if (p) item.stockDisponible = p.stock;
+      });
+      pintarResultados();
+      pintarCarrito();
+    });
+
     pintarChips();
     pintarResultados();
     pintarCarrito();
