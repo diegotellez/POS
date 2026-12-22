@@ -641,6 +641,112 @@
         })
         .reverse()
         .slice(0, 500);
+    },
+
+    // Revisión del inventario (solo lectura). Cada cambio de unidades (venta, compra,
+    // ajuste, cambio, anulación) deja un movimiento, así que las unidades de un producto
+    // deben ser la suma de sus movimientos. Devuelve:
+    //  - diferencias: productos cuyo número no cuadra con su historial;
+    //  - ventasSinDescuento: ventas o cambios sin su movimiento de salida;
+    //  - duplicados: productos activos con el mismo nombre o código de barras.
+    revisar: function () {
+      var db = DB.datos();
+      function r6(n) { return Math.round(n * 1e6) / 1e6; }
+      var suma = {};
+      var porReferencia = {};
+      db.movimientos.forEach(function (m) {
+        suma[m.producto_id] = r6((suma[m.producto_id] || 0) + U.numero(m.cantidad));
+        if (m.referencia) {
+          var k = m.referencia.split(' (')[0] + '|' + m.producto_id;
+          porReferencia[k] = r6((porReferencia[k] || 0) + U.numero(m.cantidad));
+        }
+      });
+      // Ventas y cambios cuya salida de inventario no quedó en el historial: la venta manda,
+      // así que lo que falta se cuenta como salida (y "recalcular" la registra).
+      var ventasSinDescuento = [];
+      db.ventas.forEach(function (v) {
+        var ref = (v.tipo === 'CAMBIO' ? 'Cambio #' : 'Venta #') + v.id;
+        var esperado = {};
+        (v.detalle || []).forEach(function (d) { esperado[d.producto_id] = r6((esperado[d.producto_id] || 0) - U.numero(d.cantidad)); });
+        var faltan = [];
+        Object.keys(esperado).forEach(function (pid) {
+          var p = DB.buscarPorId(db, 'productos', pid);
+          var falta = r6(esperado[pid] - (porReferencia[ref + '|' + pid] || 0));
+          if (!p || !falta) return;
+          faltan.push({ productoId: p.id, nombre: p.nombre, cantidad: falta });
+          suma[p.id] = r6((suma[p.id] || 0) + falta);
+        });
+        if (faltan.length) {
+          ventasSinDescuento.push({ ventaId: v.id, referencia: ref, fecha: v.fecha_hora, faltan: faltan, productos: faltan.map(function (f) { return f.nombre; }) });
+        }
+      });
+
+      var diferencias = db.productos
+        .map(function (p) {
+          var segun = suma[p.id] || 0;
+          return { productoId: p.id, nombre: p.nombre, activo: !!p.activo, stock: p.stock, segunMovimientos: segun, diferencia: r6(p.stock - segun) };
+        })
+        .filter(function (d) { return d.diferencia !== 0; })
+        .sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+
+      var grupos = {};
+      db.productos.filter(function (p) { return p.activo; }).forEach(function (p) {
+        var claves = ['n:' + normalizarNombre(p.nombre)];
+        if (p.codigo_barras) claves.push('c:' + p.codigo_barras);
+        claves.forEach(function (k) { (grupos[k] = grupos[k] || []).push(p); });
+      });
+      var vistos = {};
+      var duplicados = [];
+      Object.keys(grupos).forEach(function (k) {
+        var g = grupos[k];
+        if (g.length < 2) return;
+        var firma = g.map(function (p) { return p.id; }).sort().join(',');
+        if (vistos[firma]) return;
+        vistos[firma] = true;
+        duplicados.push({
+          motivo: k.charAt(0) === 'n' ? 'Mismo nombre' : 'Mismo código de barras ' + k.slice(2),
+          productos: g.map(function (p) { return { id: p.id, nombre: p.nombre, stock: p.stock, codigo: p.codigo_barras || p.codigo_interno }; })
+        });
+      });
+
+      return {
+        productos: db.productos.length,
+        movimientos: db.movimientos.length,
+        ventas: db.ventas.length,
+        diferencias: diferencias,
+        ventasSinDescuento: ventasSinDescuento,
+        duplicados: duplicados
+      };
+    },
+
+    // Corrige las unidades de los productos que no cuadran con su historial. No toca
+    // ventas ni compras; solo agrega al historial la salida que le falte a una venta.
+    // Deja en Auditoría el número anterior y el nuevo de cada producto.
+    recalcular: function () {
+      Auth.requerirAdmin();
+      var usuarioId = usuarioActualId();
+      var rev = Inventario.revisar();
+      var dif = rev.diferencias;
+      if (!dif.length && !rev.ventasSinDescuento.length) return [];
+      DB.tx(function (db) {
+        rev.ventasSinDescuento.forEach(function (v) {
+          v.faltan.forEach(function (f) {
+            movimiento(db, f.productoId, v.referencia.indexOf('Cambio') === 0 ? 'SALIDA_POR_CAMBIO' : 'SALIDA_POR_VENTA', f.cantidad,
+              v.referencia + ' (registrado al revisar el stock)');
+          });
+        });
+        if (rev.ventasSinDescuento.length) {
+          auditar(db, usuarioId, 'RecalculoStock', 'Se registró en el historial la salida faltante de: ' +
+            rev.ventasSinDescuento.map(function (v) { return v.referencia; }).join(', '));
+        }
+        dif.forEach(function (d) {
+          var p = DB.buscarPorId(db, 'productos', d.productoId);
+          if (p) p.stock = d.segunMovimientos;
+        });
+        if (dif.length) auditar(db, usuarioId, 'RecalculoStock', 'Stock recalculado según movimientos en ' + dif.length + ' producto(s): ' +
+          dif.map(function (d) { return d.nombre + ' (#' + d.productoId + ') ' + d.stock + ' -> ' + d.segunMovimientos; }).join('; '));
+      });
+      return dif;
     }
   };
 

@@ -322,6 +322,18 @@ h += [p('Para corregir el stock después de un conteo físico, una merma o un ve
 h += [h2('10.4 Historial de movimientos')]
 h += [p('Lista los últimos 500 movimientos: compras (Entrada), ventas, anulaciones y ajustes manuales, con fecha, cantidad y referencia.')]
 h += [figura(C + '/u13c-movimientos.jpg', 'Figura 19. Historial de movimientos de inventario.', alto_max=8 * cm)]
+h += [h2('10.5 Stock bajo y Revisar stock')]
+h += [p('Arriba de Inventario, el aviso de <b>stock bajo</b> resume cuántos productos están agotados y cuántos están por debajo del mínimo. '
+        '<b>Ver lista</b> los muestra en una tabla (agotados primero) que se puede filtrar por nombre.')]
+h += [p('La pestaña <b>Revisar stock</b> compara las unidades de cada producto con la suma de su historial de movimientos y muestra:')]
+h += [viñetas([
+    '<b>Productos que no cuadran</b>: unidades hoy, unidades según el historial y la diferencia.',
+    '<b>Ventas sin su salida en el historial</b>, si alguna quedó registrada sin descontar.',
+    '<b>Posibles productos repetidos</b> (mismo nombre o código de barras). Si un producto está dos veces, la venta descuenta de uno y el otro '
+    'sigue igual: parece que "a veces no descuenta". Deje uno solo.',
+])]
+h += [p('<b>Descargar respaldo y recalcular</b> primero descarga una copia de respaldo y luego deja cada producto con el número del historial. '
+        'No toca ventas ni compras, y en Auditoría queda el número anterior de cada producto.')]
 
 # ------------------------------------------------------------------ 11
 h += [PageBreak(), h1('11. Reportes (administrador)')]

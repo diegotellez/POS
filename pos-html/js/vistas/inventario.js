@@ -3,6 +3,7 @@
   'use strict';
 
   var pestana = 'entrada';
+  var verBajo = false; // lista de stock bajo desplegada
   var TIPOS = {
     ENTRADA: 'Entrada',
     SALIDA_POR_VENTA: 'Venta',
@@ -23,19 +24,18 @@
     cont.innerHTML =
       '<section class="tarjeta">' +
       '<h2>Inventario</h2>' +
-      (bajo.length
-        ? '<div class="aviso-inline">' + U.icono('alerta', 'alerta') + '<span>Stock bajo en ' + bajo.length + ' producto(s): ' +
-          U.esc(bajo.map(function (p) { return p.nombre + ' (' + p.stock + ')'; }).join(', ')) + '</span></div>'
-        : '') +
+      avisoStockBajo(bajo) +
       '<div class="pestanas" role="tablist">' +
       '<button role="tab" data-p="entrada">Entrada rápida</button>' +
       '<button role="tab" data-p="ajuste">Ajuste manual</button>' +
       '<button role="tab" data-p="movimientos">Historial de movimientos</button>' +
+      '<button role="tab" data-p="revisar"' + U.ayuda.attr('Compara las unidades de cada producto con su historial de ventas, compras y ajustes, y corrige las que no cuadran.', 'Revisar stock', 'inventario-revisar') + '>Revisar stock</button>' +
       '</div>' +
       '<div id="panel"></div>' +
       '</section>';
 
     var panel = U.$('#panel', cont);
+    activarStockBajo(cont, bajo);
 
     function pintar() {
       U.$$('[data-p]', cont).forEach(function (b) {
@@ -101,6 +101,8 @@
             U.aviso(err.message, 'error', 9000);
           }
         });
+      } else if (pestana === 'revisar') {
+        pintarRevision(panel, cont);
       } else {
         var movs = POS.Inventario.listarMovimientos();
         panel.innerHTML =
@@ -129,7 +131,7 @@
     // Otra ventana vendió o ajustó unidades: se actualiza el historial o el stock que
     // muestran las listas de productos, sin borrar lo que se está escribiendo.
     App.alCambiarDatos(function () {
-      if (pestana === 'movimientos') { pintar(); return; }
+      if (pestana === 'movimientos' || pestana === 'revisar') { pintar(); return; }
       U.$$('select[name=productoId]', panel).forEach(function (sel) {
         var elegido = sel.value;
         sel.innerHTML = opcionesProductos();
@@ -138,6 +140,123 @@
     });
 
     pintar();
+  }
+
+  // Aviso compacto: cuántos productos están agotados y cuántos bajo el mínimo. La lista
+  // completa se despliega ordenada (agotados primero) y se puede filtrar.
+  function avisoStockBajo(bajo) {
+    if (!bajo.length) return '';
+    var agotados = bajo.filter(function (p) { return p.stock <= 0; }).length;
+    var partes = [];
+    if (agotados) partes.push('<strong>' + agotados + '</strong> agotado' + (agotados === 1 ? '' : 's'));
+    if (bajo.length - agotados) partes.push('<strong>' + (bajo.length - agotados) + '</strong> por debajo del mínimo');
+    return '<div class="aviso-inline stock-bajo">' + U.icono('alerta', 'alerta') +
+      '<span>Stock bajo en ' + bajo.length + ' producto' + (bajo.length === 1 ? '' : 's') + ': ' + partes.join(' · ') + '</span>' +
+      '<button type="button" class="boton boton-texto" id="btn-ver-bajo" aria-expanded="' + verBajo + '">' + (verBajo ? 'Ocultar lista' : 'Ver lista') + '</button>' +
+      '</div>' +
+      '<div id="lista-bajo" class="lista-bajo"' + (verBajo ? '' : ' hidden') + '></div>';
+  }
+
+  function activarStockBajo(cont, bajo) {
+    var btn = U.$('#btn-ver-bajo', cont);
+    if (!btn) return;
+    var caja = U.$('#lista-bajo', cont);
+    var orden = bajo.slice().sort(function (a, b) {
+      var aa = a.stock <= 0 ? 0 : 1, bb = b.stock <= 0 ? 0 : 1;
+      return aa - bb || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+    });
+    function pintarLista() {
+      caja.innerHTML =
+        '<div class="con-icono">' + U.icono('buscar') + '<input id="filtro-bajo" placeholder="Filtrar por nombre" autocomplete="off"></div>' +
+        '<div class="tabla-contenedor lista-bajo-tabla"><table class="tabla"><thead><tr>' +
+        '<th>Producto</th><th class="num">Disponibles</th><th class="num">Mínimo</th><th>Estado</th>' +
+        '</tr></thead><tbody id="filas-bajo"></tbody></table></div>';
+      var filtro = U.$('#filtro-bajo', caja);
+      function filas() {
+        var t = filtro.value.trim().toLowerCase();
+        var lista = orden.filter(function (p) { return !t || p.nombre.toLowerCase().indexOf(t) !== -1; });
+        U.$('#filas-bajo', caja).innerHTML = lista.length
+          ? lista.map(function (p) {
+            var agotado = p.stock <= 0;
+            return '<tr><td>' + U.esc(p.nombre) + '</td><td class="num">' + p.stock + '</td><td class="num">' + p.stock_minimo + '</td>' +
+              '<td><span class="etiqueta' + (agotado ? ' etiqueta-alerta' : ' etiqueta-bajo') + '">' + (agotado ? 'Agotado' : 'Bajo') + '</span></td></tr>';
+          }).join('')
+          : '<tr><td colspan="4" class="tenue vacio">Ningún producto coincide.</td></tr>';
+      }
+      filtro.addEventListener('input', filas);
+      filas();
+    }
+    if (verBajo) pintarLista();
+    btn.addEventListener('click', function () {
+      verBajo = !verBajo;
+      caja.hidden = !verBajo;
+      btn.textContent = verBajo ? 'Ocultar lista' : 'Ver lista';
+      btn.setAttribute('aria-expanded', String(verBajo));
+      if (verBajo) { pintarLista(); U.$('#filtro-bajo', caja).focus(); }
+    });
+  }
+
+  function pintarRevision(panel, cont) {
+    var r = POS.Inventario.revisar();
+    var dif = r.diferencias;
+    var todoBien = !dif.length && !r.ventasSinDescuento.length;
+    panel.innerHTML =
+      '<p class="tenue">Cada venta, compra, ajuste, cambio o anulación queda en el historial de movimientos. ' +
+      'Aquí se comparan las unidades de cada producto con la suma de su historial (' + r.productos + ' productos, ' + r.movimientos + ' movimientos, ' + r.ventas + ' ventas).</p>' +
+      (todoBien
+        ? '<div class="aviso-inline aviso-bien">' + U.icono('ok', 'ok') + '<span>Todo cuadra: las unidades de todos los productos coinciden con su historial y todas las ventas descontaron sus productos.</span></div>'
+        : '') +
+      (dif.length
+        ? '<h3>' + dif.length + ' producto' + (dif.length === 1 ? '' : 's') + ' no cuadra' + (dif.length === 1 ? '' : 'n') + ' con su historial</h3>' +
+          '<div class="tabla-contenedor"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Unidades hoy</th><th class="num">Según historial</th><th class="num">Diferencia</th></tr></thead><tbody>' +
+          dif.map(function (d) {
+            return '<tr><td>' + U.esc(d.nombre) + (d.activo ? '' : ' <span class="tenue pequeno">(inactivo)</span>') + '</td><td class="num">' + d.stock + '</td>' +
+              '<td class="num"><strong>' + d.segunMovimientos + '</strong></td><td class="num alerta">' + (d.diferencia > 0 ? '+' : '') + d.diferencia + '</td></tr>';
+          }).join('') +
+          '</tbody></table></div>' +
+          ''
+        : '') +
+      (r.ventasSinDescuento.length
+        ? '<h3>Ventas sin su salida en el historial (' + r.ventasSinDescuento.length + ')</h3>' +
+          '<ul>' + r.ventasSinDescuento.map(function (v) {
+            return '<li>' + U.esc(v.referencia) + ' · ' + U.esc(v.fecha) + ': ' + U.esc(v.faltan.map(function (f) { return f.nombre + ' (' + (-f.cantidad) + ')'; }).join(', ')) + '</li>';
+          }).join('') + '</ul>' +
+          '<p class="tenue pequeno">La venta quedó registrada pero falta su salida en el historial. Ya se tuvo en cuenta en "Según historial"; al recalcular se registra la salida.</p>'
+        : '') +
+      (!todoBien
+        ? '<p class="tenue pequeno revision-pie">Recalcular deja cada producto con el número "Según historial". Antes se descarga una copia de respaldo y en Auditoría queda el número anterior de cada producto. ' +
+          'No se tocan ventas ni compras.</p>' +
+          '<button type="button" class="boton boton-primario" id="btn-recalcular">Descargar respaldo y recalcular</button>'
+        : '') +
+      (r.duplicados.length
+        ? '<h3>Posibles productos repetidos (' + r.duplicados.length + ')</h3>' +
+          '<p class="tenue pequeno">Si un producto está dos veces, una venta descuenta de uno y el otro sigue igual: parece que "a veces no descuenta". ' +
+          'Deje uno solo: pase las unidades con "Ajuste manual" y desactive o elimine el otro en Productos.</p>' +
+          '<div class="tabla-contenedor"><table class="tabla"><thead><tr><th>Motivo</th><th>Productos (código · unidades)</th></tr></thead><tbody>' +
+          r.duplicados.map(function (g) {
+            return '<tr><td>' + U.esc(g.motivo) + '</td><td>' + g.productos.map(function (p) {
+              return U.esc(p.nombre) + ' <span class="tenue pequeno">(' + U.esc(p.codigo || 's/c') + ' · ' + p.stock + ')</span>';
+            }).join('<br>') + '</td></tr>';
+          }).join('') +
+          '</tbody></table></div>'
+        : '');
+
+    var btn = U.$('#btn-recalcular', panel);
+    if (btn) {
+      btn.addEventListener('click', function () {
+        U.confirmar('Se descargará una copia de respaldo y luego se corregirán las unidades de ' + dif.length + ' producto(s) según su historial' +
+          (r.ventasSinDescuento.length ? ' y se registrará la salida de ' + r.ventasSinDescuento.length + ' venta(s)' : '') + '. ¿Continuar?', function () {
+          try {
+            U.descargar('respaldo-antes-de-recalcular-' + U.marcaArchivo() + '.json', DB.exportar(), 'application/json');
+            POS.Inventario.recalcular();
+            U.aviso('Inventario corregido: ' + dif.length + ' producto(s) ajustado(s). El detalle quedó en Auditoría.', 'ok', 6000);
+            render(cont);
+          } catch (err) {
+            U.error(err);
+          }
+        }, 'Descargar y recalcular');
+      });
+    }
   }
 
   App.registrar('inventario', { titulo: 'Inventario', icono: 'bodega', soloAdmin: true, render: render });

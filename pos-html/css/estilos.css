@@ -627,3 +627,14 @@ details.cliente summary { cursor: pointer; color: var(--texto-cuerpo); font-size
   50% { box-shadow: 0 0 0 6px rgba(0, 208, 132, 0); }
 }
 @media (prefers-reduced-motion: reduce) { .ayuda-destacada { animation: none; box-shadow: 0 0 0 3px var(--primario); } }
+
+/* Inventario: aviso de stock bajo compacto y revisión */
+.stock-bajo > span { flex: 1; }
+.stock-bajo .boton-texto { margin-left: auto; }
+.lista-bajo { margin: -4px 0 14px; }
+.lista-bajo .con-icono { max-width: 360px; margin-bottom: 8px; }
+.lista-bajo-tabla { max-height: 320px; overflow-y: auto; border: 1px solid var(--borde); border-radius: 8px; }
+.lista-bajo-tabla thead th { position: sticky; top: 0; background: var(--superficie); }
+.etiqueta-bajo { background: var(--suave); color: var(--enfasis); }
+.aviso-bien { background: var(--exito-fondo); border-color: var(--exito-borde); }
+.revision-pie { margin-top: 10px; }
